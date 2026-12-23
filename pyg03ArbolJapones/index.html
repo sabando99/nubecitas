@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sakura</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#3d0f2b 0%,#16060f 55%,#000 100%)}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#msg{position:fixed;left:0;right:0;bottom:7%;z-index:10;box-sizing:border-box;padding:0 16px;text-align:center;
+color:#ffd9e6;font:400 28px Georgia,serif;letter-spacing:3px;text-shadow:0 0 14px #ff7aa8;animation:aparece 4s ease-out}
+@keyframes aparece{from{opacity:0}to{opacity:1}}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="msg"></div>
+<script>
+/* ================= PANEL DE CONTROL (cambia estos valores) ================= */
+const Q0 = new URLSearchParams(location.search);
+
+// Colores de las flores: [rojo, verde, azul] de 0 a 1.  "borde" = puntas, "centro" = interior.
+// Elige uno con el link:  ?estilo=durazno   ?estilo=lavanda   ?estilo=blanco
+const ESTILOS = {
+  sakura:  { borde: [1.00, 0.82, 0.90], centro: [0.93, 0.35, 0.55] },
+  durazno: { borde: [1.00, 0.86, 0.72], centro: [0.98, 0.50, 0.38] },
+  lavanda: { borde: [0.86, 0.80, 1.00], centro: [0.55, 0.35, 0.85] },
+  blanco:  { borde: [1.00, 1.00, 0.97], centro: [0.95, 0.82, 0.45] },
+};
+const ESTILO = ESTILOS[Q0.get('estilo')] || ESTILOS.sakura;
+
+const MOVIL = /Mobi|Android/i.test(navigator.userAgent);
+const CAL = MOVIL ? 0.55 : 1;           // calidad: en celular usa menos puntos para ir fluido
+const FLORES = Math.round(1800 * CAL);  // cantidad de flores (sube para un árbol más lleno)
+const PETALOS = 5;                      // pétalos por flor (5 = sakura, 8 = margarita)
+const TAM = [0.045, 0.072];              // tamaño mínimo y máximo de cada flor
+const NIVELES = 4;                      // cuántas veces se ramifica el árbol
+const CAIDA = Math.round(500 * CAL);    // pétalos que caen
+const DENS = 9000 * CAL;                // densidad de puntos de las ramas
+const VIENTO = 0.07;                    // cuánto se mueve con el viento (0 = quieto)
+
+// Texto de abajo:  ?texto=Feliz Navidad&para=María
+document.getElementById('msg').textContent =
+  (Q0.get('texto') || 'ikigai') + (Q0.get('para') ? ' · ' + Q0.get('para') : '');
+
+/* ================= Herramientas matemáticas ================= */
+const TAU = Math.PI * 2;
+const cv = document.getElementById('gl');
+const gl = cv.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: true });
+let _s = 20261220;
+function rand() { _s = (_s * 1664525 + 1013904223) >>> 0; return _s / 4294967296; }
+const rnd = (a, b) => a + rand() * (b - a);
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const rv = () => norm([rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)]);
+const LIGHT = norm([-0.35, 0.55, 0.78]);
+const PTS = [], FALL = [];
+function put(arr, p, c, v, seed) { arr.push(p[0], p[1], p[2], c[0], c[1], c[2], v[0], v[1], v[2], seed, 0); }
+
+/* ================= El árbol: ramas que se dividen ================= */
+const ANCL = [];   // lugares donde nacerán flores
+function branch(p, d, len, r, depth) {
+  const n = Math.max(8, Math.round(len * 40));
+  const path = [p.slice()];
+  let cur = p.slice(), dir = d.slice();
+  for (let i = 0; i < n; i++) {
+    dir = norm([dir[0] + rnd(-.1, .1), dir[1] + rnd(-.08, .08) - (depth > 1 ? .02 : 0), dir[2] + rnd(-.1, .1)]);
+    cur = [cur[0] + dir[0] * len / n, cur[1] + dir[1] * len / n, cur[2] + dir[2] * len / n];
+    path.push(cur);
+    if (depth >= 2 && i > n * .3 && i % 3 === 0) ANCL.push(cur);
+  }
+  const cnt = Math.max(25, Math.round(2 * Math.PI * r * len * DENS));
+  for (let k = 0; k < cnt; k++) {
+    const t = rand(), i = Math.min(n - 1, (t * n) | 0), f = t * n - i, a = path[i], b = path[i + 1];
+    const c = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+    const tg = norm([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+    let nr = rv(); const dt = nr[0] * tg[0] + nr[1] * tg[1] + nr[2] * tg[2];
+    nr = norm([nr[0] - tg[0] * dt, nr[1] - tg[1] * dt, nr[2] - tg[2] * dt]);
+    const rr = r * (1 - .4 * t);
+    const sh = (.25 + .9 * Math.max(0, nr[0] * LIGHT[0] + nr[1] * LIGHT[1] + nr[2] * LIGHT[2])) * rnd(.8, 1.15);
+    const col = mix3([.2, .11, .09], [.5, .33, .27], rand());
+    put(PTS, [c[0] + nr[0] * rr, c[1] + nr[1] * rr, c[2] + nr[2] * rr], col.map(x => Math.min(1, x * sh)), [0, 0, 0], rand());
+  }
+  if (depth < NIVELES) {
+    const k = depth === 0 ? 3 : (rand() < .35 ? 3 : 2);
+    for (let j = 0; j < k; j++) {
+      let nd = norm([dir[0] + rnd(-.5, 1), dir[1] + rnd(-.35, .55), dir[2] + rnd(-.9, .9)]);
+      nd = norm([nd[0] + cur[0] * .35, nd[1], nd[2] + cur[2] * .35]);   // se abre hacia afuera
+      branch(cur, nd, len * rnd(.62, .8), r * .62, depth + 1);
+    }
+    if (depth >= 1 && depth < NIVELES - 1) {
+      const m = path[(n * .55) | 0];
+      branch(m, norm([dir[0] + rnd(-1, 1), dir[1] + rnd(-.3, .4), dir[2] + rnd(-1, 1)]), len * .5, r * .5, Math.min(NIVELES, depth + 2));
+    }
+  }
+}
+
+/* ================= Una flor: pétalos hechos de puntos ================= */
+const at = (c, A, x, B, y, N, z) => [c[0] + A[0] * x + B[0] * y + N[0] * z, c[1] + A[1] * x + B[1] * y + N[1] * z, c[2] + A[2] * x + B[2] * y + N[2] * z];
+function flor(c, n, R, tone) {
+  let X = cross(n, [0, 1, 0]); if (Math.hypot(X[0], X[1], X[2]) < .1) X = cross(n, [1, 0, 0]);
+  X = norm(X); const Y = cross(n, X), rot = rnd(0, TAU);
+  const borde = mix3(ESTILO.borde, ESTILO.centro, tone * .35);
+  const dif = Math.abs(n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+  const PP = Math.max(14, Math.round(30 * CAL));
+  for (let j = 0; j < PETALOS; j++) {
+    const a = rot + j * TAU / PETALOS, ca = Math.cos(a), sa = Math.sin(a);
+    const e = [X[0] * ca + Y[0] * sa, X[1] * ca + Y[1] * sa, X[2] * ca + Y[2] * sa];
+    const tt = [-X[0] * sa + Y[0] * ca, -X[1] * sa + Y[1] * ca, -X[2] * sa + Y[2] * ca];
+    for (let k = 0; k < PP; k++) {
+      const u = Math.pow(rand(), .8), v = rnd(-1, 1);
+      if (u > .88 && Math.abs(v) < .18) continue;                       // muesca en la punta
+      const wr = R * .62 * Math.pow(Math.sin(Math.PI * Math.pow(u, .65)), .8) + .0001;
+      const p = at(c, e, u * R, tt, v * wr, n, .3 * R * u * u);         // pétalo ligeramente curvo
+      let col = mix3(ESTILO.centro, borde, smooth(0, .55, u));
+      col = mix3(col, [1, 1, 1], smooth(.75, 1, Math.abs(v)) * .25);
+      const sh = (.55 + .6 * dif) * rnd(.85, 1.12);
+      put(PTS, p, col.map(x => Math.min(1, x * sh)), [0, 0, 0], rand());
+    }
+  }
+  for (let s = 0; s < Math.max(4, (6 * CAL) | 0); s++) {                // estambres amarillos
+    const a = rnd(0, TAU), r = rnd(.05, .4) * R;
+    put(PTS, at(c, X, Math.cos(a) * r, Y, Math.sin(a) * r, n, R * .12), [1, .82, .35], [0, 0, 0], rand());
+  }
+}
+
+/* ================= Construir la escena ================= */
+branch([0, -1.9, 0], [.15, 1, .05], 1, .13, 0);
+const cc = ANCL.reduce((s, a) => [s[0] + a[0], s[1] + a[1], s[2] + a[2]], [0, 0, 0]).map(x => x / ANCL.length);
+for (let i = 0; i < FLORES; i++) {
+  const a = ANCL[rand() * ANCL.length | 0], o = rv().map(x => x * 0.8149 * Math.cbrt(rand()));
+  const c = [a[0] + o[0], a[1] + o[1], a[2] + o[2]];
+  const n = norm([(c[0] - cc[0]) * 1.3 + rnd(-.6, .6), (c[1] - cc[1]) * .8 + rnd(-.2, .6), (c[2] - cc[2]) * 1.3 + rnd(-.6, .6)]);
+  flor(c, n, rnd(TAM[0], TAM[1]), rand());
+}
+for (let i = 0; i < CAIDA; i++)
+  put(FALL, [rnd(-3.8, 5.8), rnd(-4, 2), rnd(-4.2, 4.2)], mix3(ESTILO.borde, [1, 1, 1], rand() * .3), [rnd(0.01, .1), rnd(0, TAU), 0], rand());
+
+// Encuadre automático: mide el árbol para que siempre quepa en pantalla
+let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+for (let i = 0; i < PTS.length; i += 11) { x0 = Math.min(x0, PTS[i]); x1 = Math.max(x1, PTS[i]); y0 = Math.min(y0, PTS[i + 1]); y1 = Math.max(y1, PTS[i + 1]); }
+const HW = (x1 - x0) / 2 * 1.1, HH = (y1 - y0) / 2 * 1.15, CX = (x0 + x1) / 2, CY = (y0 + y1) / 2 - HH * .12;
+
+/* ================= Dibujo con WebGL ================= */
+const VS = `
+attribute vec3 aPos, aCol, aVec; attribute vec2 aSF;
+uniform mat3 uR; uniform float uT, uF, uAsp, uPs, uFall, uWind; uniform vec2 uC;
+varying vec3 vC;
+vec3 flow(vec3 p, float t){
+  return vec3(
+    sin(p.y*1.9 + t*0.55) + 0.6*sin(p.z*3.1 + p.x*1.3 + t*0.37),
+    sin(p.x*2.2 + t*0.47 + 1.7) + 0.6*sin(p.z*2.7 - t*0.41 + p.y*0.9),
+    sin(p.x*2.9 + p.y*1.1 + t*0.43) + 0.6*sin(p.y*2.5 - t*0.52));
+}
+void main(){
+  vec3 p = aPos; float ps = 1.0;
+  if (uFall > 0.5) {
+    p.y = 2.4 - mod(2.4 - aPos.y + uT*aVec.x*1.5, 4.8);
+    p.x += sin(uT*0.7 + aVec.y)*0.25; p.z += cos(uT*0.6 + aVec.y)*0.25; ps = 1.004;
+  } else {
+    float h = clamp((p.y + 2.0)/3.4, 0.0, 1.0);
+    p += h*h*uWind*flow(p, uT);
+    p += 0.004*h*vec3(sin(uT*2.3 + aSF.x*90.0), cos(uT*2.9 + aSF.x*70.0), sin(uT*1.7 + aSF.x*50.0));
+  }
+  vec3 q = uR * p; float w = 6.0 - q.z;
+  gl_Position = vec4((q.x - uC.x)*uF/uAsp, (q.y - uC.y)*uF, -q.z*0.15*w, w);
+  gl_PointSize = uPs * ps * 6.0 / w;
+  vC = aCol;
+}`;
+const FS = `precision mediump float; varying vec3 vC; void main(){ gl_FragColor = vec4(vC, 1.0); }`;
+function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+const prog = gl.createProgram();
+gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog); gl.useProgram(prog);
+const loc = {}; for (const n of ['aPos', 'aCol', 'aVec', 'aSF']) loc[n] = gl.getAttribLocation(prog, n);
+const U = {}; for (const n of ['uR', 'uT', 'uF', 'uAsp', 'uPs', 'uFall', 'uWind', 'uC']) U[n] = gl.getUniformLocation(prog, n);
+function buf(arr) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); return { b, n: arr.length / 11 }; }
+const B = { pts: buf(PTS), fall: buf(FALL) };
+function bind(o) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, o.b); const S = 44;
+  gl.enableVertexAttribArray(loc.aPos); gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, S, 0);
+  gl.enableVertexAttribArray(loc.aCol); gl.vertexAttribPointer(loc.aCol, 3, gl.FLOAT, false, S, 12);
+  gl.enableVertexAttribArray(loc.aVec); gl.vertexAttribPointer(loc.aVec, 3, gl.FLOAT, false, S, 24);
+  gl.enableVertexAttribArray(loc.aSF); gl.vertexAttribPointer(loc.aSF, 2, gl.FLOAT, false, S, 36);
+}
+let W, H, DPR;
+function resize() { DPR = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; gl.viewport(0, 0, cv.width, cv.height); }
+addEventListener('resize', resize); resize();
+
+const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
+addEventListener('pointermove', e => { mouse.tx = e.clientX / W * 2 - 1; mouse.ty = e.clientY / H * 2 - 1; });
+let t = 0, last = performance.now();
+function loop(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
+  mouse.x += (mouse.tx - mouse.x) * .05; mouse.y += (mouse.ty - mouse.y) * .05;
+  const ay = Math.sin(t * .23) * .22 + mouse.x * 7.35, ax = Math.sin(t * .17 + 1) * .03 + mouse.y * .1;
+  const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
+  const R = [cy, sx * sy, -cx * sy, 0, cx, sx, sy, -sx * cy, cx * cy];
+  const asp = cv.width / cv.height;
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+  gl.uniformMatrix3fv(U.uR, false, R);
+  gl.uniform1f(U.uT, t); gl.uniform1f(U.uAsp, asp); gl.uniform1f(U.uWind, VIENTO);
+  gl.uniform1f(U.uF, Math.min(6 / HH, 6 * asp / HW*1.15)); gl.uniform2f(U.uC, CX, CY);
+  gl.uniform1f(U.uPs, Math.max(1.8, Math.min(cv.height, cv.width * 1.2) / 900 * 2.8));
+  gl.uniform1f(U.uFall, 0); bind(B.pts); gl.drawArrays(gl.POINTS, 0, B.pts.n);
+  gl.uniform1f(U.uFall, 1); bind(B.fall); gl.drawArrays(gl.POINTS, 0, B.fall.n);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

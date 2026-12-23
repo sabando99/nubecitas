@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flor de nube: el pétalo</title>
+  <!-- ═════ PANEL DE CONTROL: estilo del texto de ayuda ═════ -->
+  <style>
+    :root { --texto: #a19474; }
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+    canvas { display: block; touch-action: none; }
+    p { position: fixed; bottom: 12px; left: 0; right: 0; margin: 0;
+        text-align: center; color: var(--texto); font: 14px Georgia, serif;
+        pointer-events: none; }
+  </style>
+  <!-- Le dice al navegador dónde está Three.js (versión fija) -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <p>Arrastra para girar. Usa la rueda o dos dedos para acercar.</p>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
