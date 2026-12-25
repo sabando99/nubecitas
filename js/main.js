@@ -5,6 +5,7 @@ import { PETALO, dirContraluz } from './petalo.js';
 import { FLOR } from './flor.js';
 import { RAMO, crearRamo } from './ramo.js';
 import { VIENTO, INTRO, aplicarViento, actualizarViento, repetirAparicion, progresoAparicion } from './viento.js';
+import { SOBRES, iniciarCartas, crearSobres, actualizarCartas, cartasOcupadas } from './cartas.js';
 import { SONIDO, iniciarSonido, actualizarSonido, aplicarVolumenes } from './sonido.js';
 
 // ═════════ PANEL DE CONTROL DE LA ESCENA ═════════
@@ -13,13 +14,7 @@ const ESCENA = {
   girar: true, velocidad: 0.1   // giro automático (se detiene mientras tocas)
 };
 // Fondo de atardecer: arriba noche índigo, abajo horizonte naranja (el ramo queda sobre los tonos oscuros)
-const FONDO = {
-  cielo: '#16142e',
-  alto: '#2f264f',
-  medio: '#664362',
-  horizonte: '#d18279',
-  sol: '#f0bfa4',
-};
+const FONDO = { cielo: '#14123a', alto: '#3b2263', medio: '#8a3f6e', horizonte: '#f08a52', sol: '#ffc58a' };
 // Partículas flotando
 const PART = { cantidad: 450, tamano: 0.35, velocidad: 1.0, color: '#ffe9c4', brillo: 0.85 };
 const CAMARA = { zoomMin: 1.2, zoomMax: 220, suavidad: 0.07, altura: 15 };
@@ -51,6 +46,7 @@ let tocado = false; // si tocas la pantalla, la cámara de entrada se detiene
 const radioFinal = camera.position.distanceTo(controles.target);
 controles.addEventListener('start', () => { pausa = Infinity; tocado = true; });
 controles.addEventListener('end', () => pausa = performance.now() + 3500);
+iniciarCartas(camera, controles, renderer.domElement);
 
 const ambiente = new THREE.HemisphereLight('#ffe3cf', '#4a2650', ESCENA.luzAmbiente);
 const principal = new THREE.DirectionalLight(ESCENA.colorLuz, ESCENA.luzPrincipal);
@@ -106,6 +102,9 @@ function reconstruir() {
   }
   ramo = crearRamo();
   aplicarViento(ramo.children[0]); // solo la nube de flores, no el papel
+  const sobres = crearSobres(); // las cartas escondidas en el ramo
+  ramo.add(sobres);
+  aplicarViento(sobres);
   scene.add(ramo);
   INFO.flores = ramo.userData.total;
 }
@@ -153,6 +152,12 @@ fs.add(SONIDO, 'viento');
 fs.add(SONIDO, 'volumenViento', 0, 1);
 fs.add(SONIDO, 'campanitas');
 fs.add(SONIDO, 'volumenCampanitas', 0, 0.4).onChange(aplicarVolumenes);
+const fc = gui.addFolder('Cartas');
+[['tamano', 0.5, 2], ['profundidad', 0.7, 1]].forEach(([k, a, b]) => rebuild(fc.add(SOBRES, k, a, b)));
+['color', 'sello'].forEach(k => rebuild(fc.addColor(SOBRES, k)));
+fc.add(SOBRES, 'brillo', 0, 1.5);
+fc.add(SOBRES, 'alejarse', 4, 30);
+fc.add(SOBRES, 'duracionVuelo', 0.4, 4);
 const fn = gui.addFolder('Animación de entrada');
 fn.add(INTRO, 'activa');
 fn.add(INTRO, 'duracion', 2, 20);
@@ -177,9 +182,9 @@ let antes = performance.now(), cuadros = 0, acum = 0;
 renderer.setAnimationLoop(() => {
   const ahora = performance.now(), dt = Math.min((ahora - antes) / 1000, 0.1);
   antes = ahora;
-  controles.autoRotate = ESCENA.girar && ahora > pausa;
+  controles.autoRotate = ESCENA.girar && ahora > pausa && !cartasOcupadas();
   actualizarViento(dt);
-  const entrando = INTRO.camara && INTRO.activa && !tocado && progresoAparicion() < 1;
+  const entrando = INTRO.camara && INTRO.activa && !tocado && !cartasOcupadas() && progresoAparicion() < 1;
   controles.autoRotateSpeed = ESCENA.velocidad * 2 + (entrando ? (1 - progresoAparicion()) * 5 : 0);
   if (entrando) { // la cámara empieza cerca y se aleja suavemente
     const e = 1 - (1 - progresoAparicion()) ** 3;
@@ -187,6 +192,7 @@ renderer.setAnimationLoop(() => {
       .add(controles.target);
   }
   actualizarSonido();
+  actualizarCartas(dt, ahora / 1000);
   controles.update();
   camera.updateMatrixWorld();
   dirContraluz.value.copy(trasera.position).normalize().transformDirection(camera.matrixWorldInverse);
