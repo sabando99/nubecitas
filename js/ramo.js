@@ -6,20 +6,20 @@ import { TALLO, HOJA, geoTallo, geoHoja } from './hoja.js';
 // ═════════ PANEL DE CONTROL DEL RAMO (1 unidad = 1 cm) ═════════
 export const RAMO = {
   semilla: 5,          // otra semilla = otro ramo
-  tallos: 190,          // tallos principales (más = más nube)
+  tallos: 230,          // tallos principales (más = más nube)
   niveles: 5,          // veces que se divide cada tallo (5 = muchísimas flores)
   tamanoFlor: 0.65,
   botones: 0.2,        // proporción de botones
-  radio: 17,           // tamaño de la nube
-  ancho: 1.6,          // 1 = esfera; menor = más delgada
-  alto: 1.0,           // 1.2 = ovalada hacia arriba
+  radio: 15,           // tamaño de la nube
+  ancho: 1.9,          // 1 = esfera; menor = más delgada
+  alto: 1.5,           // 1.2 = ovalada hacia arriba
   relleno: 0.3,        // 0 = solo cáscara, 1 = también por dentro
   irregular: 0.2,      // bultos de la silueta
-  centroY: 20,         // altura del centro de la nube
-  largoTallos: 6,      // largo del manojo de tallos que se ve abajo
-  envoltura: false,    // papel (actívalo en el panel si lo quieres)
+  centroY: 10,         // altura del centro de la nube
+  largoTallos: 3,      // largo del manojo de tallos que se ve abajo
+  envoltura: true,    // papel (actívalo en el panel si lo quieres)
   liston: false,       // listón de lino
-  colorPapel: '#d6c1a2',
+  colorPapel: '#e5e1dc',
   colorListon: '#e3d6c0'
 };
 const CELDA = 17;      // tamaño de cada bloque de flores (para ocultar los que no se ven)
@@ -65,10 +65,10 @@ function superficie(fn, nx, ny) {
 function crearPapel(mat) {
   const hoja = (a0, a1, borde, extra) => superficie((s, t) => {
     const a = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(a0, a1, s));
-    const y = THREE.MathUtils.lerp(-7.5, borde(s), t), sube = Math.max(y, 0);
-    const ancho = 1.7 + sube * 0.8 + Math.max(-y, 0) * 0.13 + extra;
-    const fondo = 1.3 + sube * 0.28 + extra;
-    const arruga = 0.15 * Math.sin(s * 17 + y * 0.7) * Math.min(1, sube / 3);
+    const y = THREE.MathUtils.lerp(-9.5, borde(s), t), sube = Math.max(y, -2.5);
+    const ancho = 6 + sube * 0.3 + Math.max(-y, 2) * 0.13 + extra;
+    const fondo = 7 + sube * 0.28 + extra;
+    const arruga = 1 * Math.sin(s * 17 + y * 0.7) * Math.min(1, sube / 3);
     return V(ancho * Math.sin(a), y, fondo * Math.cos(a) + arruga);
   }, 48, 40);
   const g = new THREE.Group();
@@ -152,7 +152,7 @@ export function crearRamo() {
   // Cada tallo apunta a un lugar distinto de la nube (reparto uniforme en la esfera)
   const R = RAMO.radio, C = V(0, RAMO.centroY, 0), N = RAMO.tallos;
   for (let i = 0; i < N; i++) {
-    const y = 1 - 2 * (i + rnd()) / N, r = Math.sqrt(1 - y * y), fi = i * 2.39996 + rnd() * 0.5;
+    const y = 1 - 0.79 * (i + rnd()) / N, r = Math.sqrt(1 - y * y), fi = i * 2.39996 + rnd() * 0.5;
     const x = Math.cos(fi) * r, z = Math.sin(fi) * r;
     const bulto = 1 + RAMO.irregular * (Math.sin(3.1 * x + 1.7) * Math.sin(2.3 * y + 0.4) + 0.6 * Math.sin(2.7 * z + 2.1)) / 1.6;
     const f = (1 - RAMO.relleno) * 0.75 + RAMO.relleno * Math.cbrt(rnd()) + 0.25 * (1 - RAMO.relleno);

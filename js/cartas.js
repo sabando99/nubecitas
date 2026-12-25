@@ -11,14 +11,16 @@ import { progresoAparicion } from './viento.js';
 //    foto:   opcional, ruta de una imagen, por ejemplo 'fotos/nosotros.jpg'
 // ═════════════════════════════════════════════════════════════
 export const CARTAS = [
-  { titulo: 'Para ti', texto: 'Este es un mensaje de ejemplo.\nCámbialo por lo que quieras decirle.', firma: 'Con cariño' },
-  { titulo: 'Por qué flores de nube', texto: 'Ejemplo: escribe aquí por qué estas flores te hacen pensar en ella.', firma: '' },
-  { titulo: 'Un recuerdo', texto: 'Ejemplo: cuenta un momento que nunca quieres olvidar.', firma: '' },
-  { titulo: 'Lo que admiro de ti', texto: 'Ejemplo: tres cosas que te encantan de ella.', firma: '' },
-  { titulo: 'Un deseo', texto: 'Ejemplo: lo que le deseas para este año.', firma: 'Siempre tuyo' }
+  { titulo: 'te quiero rata', texto: 'blablablabla', firma: 's' },
+  { titulo: 'me gustan tus ojos', texto: 'tus grandes ojos cafes', firma: 's' },
+  { titulo: 'te va a ir bien', texto: 'suerte en tu viaje', firma: 's' },
+  { titulo: 'importante para cualquiera que te conozca', texto: 'importante para mi', firma: 's' },
+  { titulo: 'siempre tuyo', texto: 'tatuado tu nombre n mi alma', firma: 's' }
+  
+
 ];
 // Carta final: aparece sola cuando ella haya leído todas. Pon null para quitarla.
-export const FINAL = { titulo: 'Eso es todo, por ahora', texto: 'Ejemplo: un último mensaje para cerrar.', firma: '' };
+export const FINAL = { titulo: 'Gracias por todo ', texto: 'enserio gracias por ser quien eres', firma: 's' };
 
 // ═════════ PANEL DE CONTROL DE LOS SOBRES ═════════
 export const SOBRES = {
@@ -28,7 +30,7 @@ export const SOBRES = {
   tamano: 1.0,             // 1 = 3.4 cm de ancho (las flores miden ~1.3 cm)
   profundidad: 0.93,       // 1 = justo en la superficie de la nube, menos = más escondidos
   brillo: 0.9,             // destello que delata dónde hay un sobre (0 = sin destello)
-  alejarse: 11,            // distancia de la cámara al abrir (cm)
+  alejarse: 8,            // distancia de la cámara al abrir (cm)
   duracionVuelo: 1.3       // segundos que tarda la cámara en acercarse
 };
 const TEXTO = { contador: n => `✉  ${n} de ${CARTAS.length}`, pista: 'Hay sobres escondidos entre las flores' };

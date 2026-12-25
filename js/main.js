@@ -17,7 +17,7 @@ const ESCENA = {
 const FONDO = { cielo: '#14123a', alto: '#3b2263', medio: '#8a3f6e', horizonte: '#f08a52', sol: '#ffc58a' };
 // Partículas flotando
 const PART = { cantidad: 450, tamano: 0.35, velocidad: 1.0, color: '#ffe9c4', brillo: 0.85 };
-const CAMARA = { zoomMin: 1.2, zoomMax: 220, suavidad: 0.07, altura: 15 };
+const CAMARA = { zoomMin: 6.2, zoomMax: 220, suavidad: 0.07, altura: 15 };
 // ═════════════════════════════════════════════════
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
